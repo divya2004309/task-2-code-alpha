@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Glass Calc — Animated Multi-Color Calculator</title>
+<style>
+  :root{
+    --panel:rgba(255,255,255,.04); --accent:#7b5cff; --accent2:#6fe0ff; --txt:#e8f0ff; --mut:#9fb1ff;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto;color:var(--txt);transition:background 0.8s ease;}
+  body{
+    background:linear-gradient(135deg,#020417,#071024);
+    background-size:400% 400%;
+    animation: gradientMove 15s ease infinite;
+  }
+  @keyframes gradientMove {
+    0% {background-position:0% 50%;}
+    50% {background-position:100% 50%;}
+    100% {background-position:0% 50%;}
+  }
+  .center{min-height:100vh;display:grid;place-items:center;padding:28px}
+  .calc{width:min(420px,96vw);border-radius:18px;padding:16px;background:linear-gradient(180deg,var(--panel),rgba(255,255,255,.02));box-shadow:0 20px 60px rgba(3,6,18,.7);border:1px solid rgba(255,255,255,.06)}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .brand{font-weight:700}
+  .display{background:transparent;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.03);min-height:72px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+  #expr{font-size:20px;background:transparent;border:none;color:var(--txt);outline:none;width:100%}
+  #preview{font-size:14px;color:var(--mut);min-height:18px}
+  .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+  button{padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);color:var(--txt);font-size:16px;cursor:pointer;transition:transform .14s, box-shadow .14s}
+  button:hover{transform:translateY(-6px);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  .op{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#02101a;font-weight:700;border:none}
+  .eq{grid-column:span 2;background:#02101a;border:1px solid var(--accent);color:var(--accent);font-weight:800}
+  .small{font-size:13px}
+  .history{margin-top:12px;color:var(--mut);font-size:13px;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);cursor:pointer}
+  .chip:hover{background:rgba(255,255,255,.15)}
+  @media(max-width:420px){ .keys button{padding:12px;font-size:15px} .eq{grid-column:span 2} }
+</style>
+</head>
+<body>
+  <div class="center">
+    <div class="calc" role="application" aria-label="Calculator">
+      <div class="top">
+        <div class="brand">Glass Calc</div>
+        <div class="small">Animated multi-colour background • with history</div>
+      </div>
+
+      <div class="display">
+        <input id="expr" placeholder="Type expression — e.g. (12+5)/3 + 2^3" />
+        <div id="preview"></div>
+      </div>
+
+      <div class="keys">
+        <button class="small" data-k="AC">AC</button>
+        <button class="small" data-k="(">(</button>
+        <button class="small" data-k=")">)</button>
+        <button class="op" data-k="/">÷</button>
+
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button class="op" data-k="*">×</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button class="op" data-k="-">−</button>
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button class="op" data-k="+">+</button>
+
+        <button data-k="0">0</button><button data-k=".">.</button>
+        <button class="eq" data-k="=">=</button>
+        <button class="small" data-k="^">xʸ</button>
+      </div>
+
+      <div class="history" id="history"></div>
+    </div>
+  </div>
+
+<script>
+const expr = document.getElementById('expr');
+const preview = document.getElementById('preview');
+const historyEl = document.getElementById('history');
+const allowed = /^[0-9+\-*/%^().\s]*$/;
+let hist = [];
+
+function evaluate(s){
+  if(!s || !allowed.test(s)) return NaN;
+  try{
+    const js = s.replace(/\^/g,'**').replace(/÷/g,'/').replace(/×/g,'*').replace(/−/g,'-');
+    const val = Function('"use strict"; return ('+js+')')();
+    return (typeof val === 'number' && isFinite(val)) ? val : NaN;
+  } catch { return NaN; }
+}
+
+function updatePreview(){
+  const v = expr.value.trim();
+  const r = evaluate(v);
+  preview.textContent = v ? (Number.isFinite(r) ? '→ ' + r : 'Invalid expression') : '';
+  updateBackground(v);
+}
+
+function pushHistory(exprStr, result){
+  if(!exprStr) return;
+  hist.unshift({expr:exprStr, result});
+  if(hist.length>6) hist.pop();
+  renderHist();
+}
+function renderHist(){
+  historyEl.innerHTML = hist.map(h=>`
+    <div class="chip" title="${h.expr}">
+      <strong>${h.expr}</strong> = ${h.result}
+    </div>`).join('');
+  Array.from(historyEl.children).forEach((c,idx)=> 
+    c.onclick = ()=> { expr.value = hist[idx].expr; updatePreview(); });
+}
+
+/* keys */
+document.querySelectorAll('button[data-k]').forEach(b=>{
+  b.addEventListener('click', ()=> {
+    const k = b.dataset.k;
+    if(k === 'AC'){ expr.value=''; updatePreview(); return; }
+    if(k === '='){ 
+      const r = evaluate(expr.value); 
+      if(Number.isFinite(r)){ 
+        pushHistory(expr.value, r); 
+        expr.value = String(r); 
+        updatePreview(); 
+      } 
+      return; 
+    }
+    expr.value += k;
+    updatePreview();
+  });
+});
+
+/* keyboard support */
+expr.addEventListener('keydown', e=>{
+  if(e.key === 'Enter'){ 
+    e.preventDefault(); 
+    const r = evaluate(expr.value); 
+    if(Number.isFinite(r)){ 
+      pushHistory(expr.value, r); 
+      expr.value = String(r); 
+      updatePreview(); 
+    } 
+  }
+  if(e.key === 'Backspace'){ setTimeout(updatePreview,0); }
+});
+expr.addEventListener('input', updatePreview);
+
+/* dynamic animated multi-colour background */
+function updateBackground(str){
+  const digits = str.match(/\d/g);
+  if(!digits) return;
+  const last = parseInt(digits[digits.length-1]);
+
+  const palettes = {
+  0:["#0f0c29","#302b63","#24243e"],       // Dark royal midnight
+  1:["#ff512f","#dd2476","#ff6a00"],       // Vivid red-pink neon
+  2:["#00c6ff","#0072ff","#00d4ff"],       // Futuristic electric blue
+  3:["#38ef7d","#11998e","#56ab2f"],       // Fresh emerald green
+  4:["#9d50bb","#6e48aa","#b24592"],       // Royal violet / magenta
+  5:["#f7971e","#ffd200","#ffb347"],       // Warm golden yellow
+  6:["#00f260","#0575e6","#21d4fd"],       // Cyan-teal spectrum
+  7:["#f953c6","#b91d73","#d53369"],       // Strong pink-purple
+  8:["#fc466b","#3f5efb","#6a11cb"],       // Purple-blue neon
+  9:["#ff4e50","#f9d423","#f83600"]        // Fiery orange-red
+};
+
+
+  const cols = palettes[last] || ["#020417","#071024"];
+  document.body.style.background = `linear-gradient(135deg, ${cols.join(",")})`;
+  document.body.style.backgroundSize = "400% 400%";
+}
+expr.focus();
+</script>
+</body>
+</html>
